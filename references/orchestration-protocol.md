@@ -103,7 +103,7 @@ Record per-shard action outcomes (applied / skipped / failed) together with the 
 
 ## Independent verification
 
-When child contexts are available, the final verifier must be newly delegated and must not have authored the reviewed changes.
+When child contexts are available and authorized, the final verifier must be newly delegated and must not have authored the reviewed changes.
 
 The verifier receives the plan, final diff/state, validation evidence, and policies. It must challenge worker conclusions rather than endorse them by default.
 
@@ -116,4 +116,4 @@ If a delegated task fails:
 - do not silently omit the scope;
 - report incomplete coverage.
 
-If subagents are unavailable, simulate the same phases sequentially in the primary context, preserving barrier semantics and applying the degraded verification rules in `references/verification-policy.md`.
+If subagents are unavailable or unauthorized, simulate the same phases sequentially in the primary context, preserving barrier semantics and applying the degraded verification rules in `references/verification-policy.md`.

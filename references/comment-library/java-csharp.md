@@ -5,7 +5,7 @@
 ### 语法
 
 - Traditional Javadoc `/** */`；JDK 23+ 支持 Markdown Javadoc `///`（Google Java Style 两者皆认可，同一仓库保持一致）。
-- 实现行内注释 `//`。
+- 普通实现注释沿用 `//` 或 `/* */`。用自然语句和空行分段，省去 `<p>`、`<br>`、`<b>` 等纯排版标签。
 
 ### 文档注释范本（Google Java Style + Oracle Javadoc）
 
@@ -17,7 +17,7 @@
  */
 public ⟨int⟩ ⟨method⟩(⟨String p1⟩) { ... }
 ```
-单行形（整体含标记能放进一行、且**无 block tag** 时）：`/** ⟨An especially short bit of Javadoc.⟩ */`
+无 block tag 的短说明可写为 `/** ⟨A short description.⟩ */`。传统 Javadoc 优先用简短正文，只有现有生成文档确实依赖分段时才保留所需的段落标记。
 
 #### JC2 Markdown Javadoc（JDK 23+）
 ```java
@@ -54,7 +54,7 @@ public ⟨int⟩ ⟨method⟩(⟨String p1⟩) { ... }
 package com.example.⟨pkg⟩;
 ```
 - 内联标签：`{@code ⟨literal⟩}`（防止 HTML 解析，代码与标识符一律包住）、`{@link ⟨Class#member⟩}`（交叉链接）、`{@literal ⟨char⟩}`、`{@value}`。
-- **Javadoc 正文是 HTML**：`<`、`>`、`&` 必须写作 `&lt;` / `&gt;` / `&amp;`——改写时保持转义，不得引入裸角括号。
+- 传统 Javadoc 会生成 HTML。需要按字面显示 `List<String>` 一类代码时，使用 `{@code List<String>}` 或必要的实体转义。普通注释直接写 `List<String>`。
 - 其他常用 block tag：`@since ⟨version⟩`、`@see ⟨reference⟩`；`@author` 是否保留跟随仓库现状（Google Style：新文件不加 author line）。
 
 #### JC4 TODO（Google Java Style 现行格式）

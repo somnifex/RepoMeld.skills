@@ -3,19 +3,178 @@
   "$id": "https://repomeld.dev/schemas/verification-result.schema.json",
   "title": "RepoMeld Verification Result",
   "type": "object",
-  "required": ["status", "behavior_change", "api_change", "schema_change", "config_change", "dependency_change", "protected_paths", "checks", "gaps"],
+  "required": [
+    "status",
+    "behavior_change",
+    "api_change",
+    "schema_change",
+    "config_change",
+    "dependency_change",
+    "protected_paths",
+    "checks",
+    "gaps",
+    "task_preservation"
+  ],
   "properties": {
-    "status": {"type": "string", "enum": ["verified", "failed", "incomplete"]},
-    "behavior_change": {"type": "string", "enum": ["none_observed", "observed", "unknown"]},
-    "api_change": {"type": "string", "enum": ["none_observed", "observed", "unknown"]},
-    "schema_change": {"type": "string", "enum": ["none_observed", "observed", "unknown"]},
-    "config_change": {"type": "string", "enum": ["none_observed", "observed", "unknown"]},
-    "dependency_change": {"type": "string", "enum": ["none_observed", "observed", "unknown"]},
-    "protected_paths": {"type": "string", "enum": ["untouched", "unexpected_modifications", "unknown"], "description": "Outcome of checking pre-existing/protected paths against the plan's protected_paths."},
-    "task_preservation": {"type": "string", "enum": ["preserved", "violated", "unknown"], "description": "Outcome of checking the plan's deferred_tasks and their context carriers against the final diff."},
-    "checks": {"type": "array", "items": {"type": "object"}},
-    "suspicious_changes": {"type": "array", "items": {"type": "string"}},
-    "gaps": {"type": "array", "items": {"type": "string"}}
+    "status": {
+      "type": "string",
+      "enum": [
+        "verified",
+        "failed",
+        "incomplete"
+      ]
+    },
+    "behavior_change": {
+      "type": "string",
+      "enum": [
+        "none_observed",
+        "observed",
+        "unknown"
+      ]
+    },
+    "api_change": {
+      "type": "string",
+      "enum": [
+        "none_observed",
+        "observed",
+        "unknown"
+      ]
+    },
+    "schema_change": {
+      "type": "string",
+      "enum": [
+        "none_observed",
+        "observed",
+        "unknown"
+      ]
+    },
+    "config_change": {
+      "type": "string",
+      "enum": [
+        "none_observed",
+        "observed",
+        "unknown"
+      ]
+    },
+    "dependency_change": {
+      "type": "string",
+      "enum": [
+        "none_observed",
+        "observed",
+        "unknown"
+      ]
+    },
+    "protected_paths": {
+      "type": "string",
+      "enum": [
+        "untouched",
+        "unexpected_modifications",
+        "unknown"
+      ],
+      "description": "Outcome of checking pre-existing/protected paths against the plan's protected_paths."
+    },
+    "task_preservation": {
+      "type": "string",
+      "enum": [
+        "preserved",
+        "violated",
+        "unknown"
+      ],
+      "description": "Outcome of checking the plan's deferred_tasks and their context carriers against the final diff."
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "command",
+          "status"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "enum": [
+              "pass",
+              "fail",
+              "skipped"
+            ]
+          },
+          "evidence": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "suspicious_changes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
   },
-  "additionalProperties": true
+  "additionalProperties": true,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "verified"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "checks": {
+            "minItems": 1,
+            "items": {
+              "required": [
+                "evidence"
+              ],
+              "properties": {
+                "status": {
+                  "const": "pass"
+                },
+                "evidence": {
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "gaps": {
+            "maxItems": 0
+          },
+          "task_preservation": {
+            "const": "preserved"
+          },
+          "protected_paths": {
+            "const": "untouched"
+          },
+          "behavior_change": {
+            "const": "none_observed"
+          },
+          "api_change": {
+            "const": "none_observed"
+          },
+          "schema_change": {
+            "const": "none_observed"
+          },
+          "config_change": {
+            "const": "none_observed"
+          },
+          "dependency_change": {
+            "const": "none_observed"
+          }
+        }
+      }
+    }
+  ]
 }

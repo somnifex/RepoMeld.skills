@@ -10,10 +10,14 @@ import argparse
 import json
 import os
 import re
-from pathlib import Path
+import stat
+import subprocess
+import sys
+from pathlib import Path, PurePosixPath
 
-DEFAULT_SKIP = {
-    ".git", ".hg", ".svn", "node_modules", "vendor", "dist", "build", "target",
+VCS_DIRS = {".git", ".hg", ".svn"}
+DEFAULT_SKIP = VCS_DIRS | {
+    "node_modules", "vendor", "dist", "build", "target",
     ".next", ".nuxt", ".venv", "venv", "__pycache__", ".cache", "coverage",
 }
 
@@ -30,6 +34,15 @@ TEXT_SUFFIXES = {
     ".sh", ".bash", ".zsh", ".fish", ".ps1", ".sql", ".yaml", ".yml", ".toml",
     ".json", ".md", ".mdx", ".rst", ".txt", ".ini", ".cfg", ".conf", ".xml",
 }
+
+TEXT_SUFFIXES |= {
+    ".mjs", ".cjs", ".html", ".css", ".scss", ".sass", ".less", ".dart", ".proto",
+    ".graphql", ".gql", ".jsonc", ".json5", ".properties", ".cmake", ".mk", ".tf",
+    ".hcl", ".gradle", ".bzl", ".psm1", ".bat", ".cmd", ".pl", ".r", ".lua", ".cxx",
+    ".vue", ".svelte", ".m", ".f90", ".vhd", ".hs",
+}
+TEXT_NAMES = MANIFESTS | {"Dockerfile", "Containerfile", "BUILD", "BUILD.bazel",
+                          ".gitignore", ".dockerignore", ".editorconfig", "pnpm-lock.yaml"}
 
 TRACE_PATTERNS = [
     ("stage_marker", re.compile(r"\b(?:S\d+|M\d+|Phase\s+\d+|Step\s+\d+|Task\s+\d+(?:\.\d+)*)\b", re.I)),
@@ -55,10 +68,9 @@ TEMP_NAME_PATTERNS = [
 ]
 
 # Safety valve so pathological repositories cannot produce unbounded output.
-TRACE_CANDIDATE_LIMIT = 5000
+CANDIDATE_LIMIT = 5000
 
-# Task-like marker leads. Candidates only: completion status is decided by
-# references/task-completion-policy.md (default: plan/artifact context, no code verification).
+# Review task markers against references/task-completion-policy.md.
 TASK_MARKER_PATTERNS = [
     ("stale_todo", re.compile(r"\b(?:TODO|FIXME|WIP|XXX|HACK)\b", re.I)),
     ("stale_todo", re.compile(r"待办|未完成|待实现")),
@@ -66,116 +78,170 @@ TASK_MARKER_PATTERNS = [
     ("stage_marker", re.compile(r"任务\s*\d+(?:\.\d+)*")),
 ]
 
+def enumerate_files(root: Path, paths: list[str], skip: set[str]):
+    allowed = [PurePosixPath(name).parts for name in paths]
+    if any(Path(name).is_absolute() or '..' in parts or ':' in name or '\\' in name
+           for name, parts in zip(paths, allowed)):
+        raise ValueError('--path requires paths inside the scan root')
 
-def scan_task_markers(path: Path, root: Path, max_bytes: int) -> list[dict]:
-    out = []
+    def selected(parts):
+        return not allowed or any(parts[:len(prefix)] == prefix for prefix in allowed)
+
+    def blocked(parts, excluded):
+        return any(name in excluded for name in parts)
+
+    skipped = []
     try:
-        if path.stat().st_size > max_bytes:
-            return out
-        text = path.read_text(encoding="utf-8", errors="ignore")
-    except (OSError, UnicodeError):
-        return out
-    rel = str(path.relative_to(root))
-    for lineno, line in enumerate(text.splitlines(), 1):
-        for category, pattern in TASK_MARKER_PATTERNS:
-            if pattern.search(line):
-                out.append({
-                    "path": rel,
-                    "line_start": lineno,
-                    "category": category,
-                    "sample": line.strip()[:300],
-                })
-    return out
+        probe = git(root, 'rev-parse', '--is-inside-work-tree', check=False)
+    except FileNotFoundError:
+        probe = None
+    if probe and probe.stdout.strip() == b'true':
+        tracked = set(git(root, 'ls-files', '-z', '--cached', '--', '.').stdout.split(b'\0')) - {b''}
+        untracked = set(git(root, 'ls-files', '-z', '--others', '--exclude-standard', '--', '.').stdout.split(b'\0')) - {b''}
+        result = []
+        for name in tracked | untracked:
+            rel = os.fsdecode(name).rstrip('/')
+            parts = PurePosixPath(rel).parts
+            if not selected(parts):
+                continue
+            excluded = VCS_DIRS | skip
+            if blocked(parts[:-1], excluded):
+                skipped.append({'path': rel, 'reason': 'excluded_directory'})
+            else:
+                result.append(rel)
+        return 'git', sorted(set(result)), skipped
+
+    result = []
+
+    def walk_error(error):
+        skipped.append({'path': Path(error.filename).relative_to(root).as_posix(), 'reason': 'read_error'})
+
+    for current, dirs, files in os.walk(root, onerror=walk_error):
+        folder = Path(current)
+        for name in dirs[:]:
+            path = folder / name
+            rel = path.relative_to(root)
+            parts = rel.parts
+            if not selected(parts) and not any(prefix[:len(parts)] == parts for prefix in allowed):
+                dirs.remove(name)
+                continue
+            reason = 'excluded_directory' if name in DEFAULT_SKIP | skip else path_problem(path, root)
+            if reason:
+                dirs.remove(name)
+                skipped.append({'path': rel.as_posix(), 'reason': reason})
+        result.extend((folder / name).relative_to(root).as_posix() for name in files
+                      if selected((folder / name).relative_to(root).parts))
+    return 'filesystem', sorted(result), skipped
 
 
-def should_skip_dir(name: str, extra: set[str]) -> bool:
-    return name in DEFAULT_SKIP or name in extra
-
-
-def is_text_candidate(path: Path) -> bool:
-    return path.suffix.lower() in TEXT_SUFFIXES or path.name in MANIFESTS
-
-
-def scan_file(path: Path, root: Path, max_bytes: int) -> list[dict]:
-    out = []
+def path_problem(path: Path, root: Path):
     try:
-        if path.stat().st_size > max_bytes:
-            return out
-        text = path.read_text(encoding="utf-8", errors="ignore")
-    except (OSError, UnicodeError):
-        return out
-    rel = str(path.relative_to(root))
-    for lineno, line in enumerate(text.splitlines(), 1):
-        for category, pattern in TRACE_PATTERNS:
-            if pattern.search(line):
-                if category == "stage_marker" and any(excl.search(line) for excl in STAGE_MARKER_EXCLUSIONS):
+        resolved = path.resolve(strict=True)
+        if resolved != path or path.is_symlink():
+            return 'linked_path' if root in resolved.parents else 'outside_root'
+        if os.name == 'nt' and path.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            return 'linked_path'
+    except FileNotFoundError:
+        return 'missing'
+    except (OSError, RuntimeError):
+        return 'read_error'
+    return None
+
+
+def git(root: Path, *args: str, check=True):
+    return subprocess.run(['git', '--no-optional-locks', '-C', str(root), *args], capture_output=True, check=check)
+
+
+def scan(root: Path, paths: list[str], skip: set[str], max_bytes: int, limit: int):
+    source, files, skipped = enumerate_files(root, paths, skip)
+    manifests, temp_names, inventory, scanned, partial = [], [], [], [], []
+    candidates = {'trace': [], 'task': []}
+    truncated = dict.fromkeys(candidates, False)
+    for rel in files:
+        path = root / rel
+        reason = path_problem(path, root)
+        if reason is None and not path.is_file():
+            reason = 'non_regular_file'
+        if reason:
+            skipped.append({'path': rel, 'reason': reason})
+            continue
+        inventory.append(rel)
+        if path.name in MANIFESTS:
+            manifests.append(rel)
+        if any(pattern.match(path.name) for pattern in TEMP_NAME_PATTERNS):
+            temp_names.append(rel)
+        if not (path.suffix.lower() in TEXT_SUFFIXES or path.name in TEXT_NAMES):
+            skipped.append({'path': rel, 'reason': 'unsupported_text_type'})
+            continue
+        if all(truncated.values()):
+            skipped.append({'path': rel, 'reason': 'candidate_limits_reached'})
+            continue
+        try:
+            with path.open('rb') as stream:
+                raw = stream.read(max_bytes + 1)
+            if len(raw) > max_bytes:
+                skipped.append({'path': rel, 'reason': 'too_large'})
+                continue
+            content = raw.decode('utf-8-sig')
+        except UnicodeDecodeError:
+            skipped.append({'path': rel, 'reason': 'unsupported_encoding'})
+            continue
+        except OSError:
+            skipped.append({'path': rel, 'reason': 'read_error'})
+            continue
+        for number, line in enumerate(content.splitlines(), 1):
+            if all(truncated.values()):
+                partial.append(rel)
+                break
+            trace_line = line
+            for exclusion in STAGE_MARKER_EXCLUSIONS:
+                trace_line = exclusion.sub('', trace_line)
+            for kind, patterns in (('trace', TRACE_PATTERNS), ('task', TASK_MARKER_PATTERNS)):
+                if truncated[kind]:
                     continue
-                out.append({
-                    "path": rel,
-                    "line_start": lineno,
-                    "category": category,
-                    "sample": line.strip()[:300],
-                })
-    return out
+                matches = {category for category, pattern in patterns
+                           if pattern.search(trace_line if kind == 'trace' and category == 'stage_marker' else line)}
+                for category in sorted(matches):
+                    if len(candidates[kind]) == limit:
+                        truncated[kind] = True
+                        break
+                    candidates[kind].append({'path': rel, 'line_start': number, 'category': category,
+                                             'sample': line.strip()[:300]})
+        else:
+            scanned.append(rel)
 
-
-def infer_top_level_modules(root: Path) -> list[str]:
-    modules = []
-    for child in sorted(root.iterdir(), key=lambda p: p.name.lower()):
-        if child.is_dir() and child.name not in DEFAULT_SKIP and not child.name.startswith("."):
-            modules.append(child.name)
-    return modules
+    return {
+        'repository_root': str(root), 'enumeration': source,
+        'file_count': len(inventory), 'files': inventory,
+        'top_level_modules': sorted({rel.split('/')[0] for rel in inventory if '/' in rel and not rel.startswith('.')}),
+        'manifests': manifests, 'temporary_name_candidates': temp_names,
+        'content_scanned': scanned, 'content_partially_scanned': partial, 'skipped': sorted(skipped, key=lambda item: (item['path'], item['reason'])),
+        'task_candidates': candidates['task'], 'trace_candidates': candidates['trace'],
+        'task_candidates_truncated': truncated['task'], 'trace_candidates_truncated': truncated['trace'],
+        'notice': 'Candidate census only. Content scanning is not semantic audit coverage or permission to edit.',
+    }
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Read-only RepoMeld repository scan")
-    ap.add_argument("root", nargs="?", default=".")
-    ap.add_argument("--max-file-bytes", type=int, default=1_000_000)
-    ap.add_argument("--skip", action="append", default=[], help="Additional directory name to skip")
-    ap.add_argument("--pretty", action="store_true")
-    args = ap.parse_args()
-
+    parser = argparse.ArgumentParser(description='Read-only RepoMeld file inventory and candidate census')
+    parser.add_argument('root', nargs='?', default='.')
+    parser.add_argument('--max-file-bytes', type=int, default=1_000_000)
+    parser.add_argument('--limit', type=int, default=CANDIDATE_LIMIT, help='Maximum candidates per category list')
+    parser.add_argument('--skip', action='append', default=[], help='Additional directory name to skip')
+    parser.add_argument('--path', action='append', default=[], help='Include a relative path or directory')
+    parser.add_argument('--pretty', action='store_true')
+    args = parser.parse_args()
     root = Path(args.root).resolve()
-    if not root.is_dir():
-        raise SystemExit(f"Not a directory: {root}")
-
-    extra_skip = set(args.skip)
-    manifests = []
-    temp_name_candidates = []
-    trace_candidates = []
-    task_candidates = []
-    file_count = 0
-
-    for current, dirs, files in os.walk(root):
-        dirs[:] = [d for d in dirs if not should_skip_dir(d, extra_skip)]
-        cur = Path(current)
-        for name in files:
-            path = cur / name
-            file_count += 1
-            rel = str(path.relative_to(root))
-            if name in MANIFESTS:
-                manifests.append(rel)
-            if any(p.match(name) for p in TEMP_NAME_PATTERNS):
-                temp_name_candidates.append(rel)
-            if is_text_candidate(path) and len(trace_candidates) < TRACE_CANDIDATE_LIMIT:
-                trace_candidates.extend(scan_file(path, root, args.max_file_bytes))
-            if is_text_candidate(path) and len(task_candidates) < TRACE_CANDIDATE_LIMIT:
-                task_candidates.extend(scan_task_markers(path, root, args.max_file_bytes))
-
-    result = {
-        "repository_root": str(root),
-        "file_count": file_count,
-        "top_level_modules": infer_top_level_modules(root),
-        "manifests": sorted(manifests),
-        "temporary_name_candidates": sorted(set(temp_name_candidates)),
-        "task_candidates": task_candidates,
-        "trace_candidates": trace_candidates,
-        "trace_candidates_truncated": len(trace_candidates) >= TRACE_CANDIDATE_LIMIT,
-        "notice": "Candidates only. Pattern matching produces false positives (e.g. AWS S3, product names); RepoMeld semantic review is required before mutation or deletion. task_candidates are marker leads only; completion status is determined by references/task-completion-policy.md (default: plan/artifact context, no code verification)."
-    }
+    if not root.is_dir() or args.max_file_bytes < 1 or args.limit < 0:
+        parser.error('requires a directory, a positive file size, and a non-negative limit')
+    try:
+        result = scan(root, args.path, set(args.skip), args.max_file_bytes, args.limit)
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        parser.exit(1, f'Scan failed: {exc}\n')
+    sys.stdout.reconfigure(encoding='utf-8', errors='backslashreplace')
     print(json.dumps(result, indent=2 if args.pretty else None, ensure_ascii=False))
     return 0
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     raise SystemExit(main())

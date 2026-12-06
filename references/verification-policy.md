@@ -4,7 +4,7 @@ Verification is both mechanical and semantic.
 
 ## Mechanical checks
 
-Use repository-native commands when available:
+Use repository-native commands in check mode or with isolated output. Compare relevant failures against startup evidence and retain evidence for each result. Audit-only checks the snapshot and skips generating commands. Examples include:
 
 - formatter/check mode;
 - lint;
@@ -31,7 +31,7 @@ Review the diff for:
 
 ## Baseline protection
 
-Distinguish RepoMeld edits from changes that existed before RepoMeld started.
+Compare startup worktree and index against the final state and exact planned outputs. Do not use a HEAD-only diff for attribution.
 
 Never report pre-existing user changes as RepoMeld changes.
 

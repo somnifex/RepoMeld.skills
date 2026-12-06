@@ -30,13 +30,13 @@ Default: escalate. Do not auto-apply unless explicitly authorized.
 
 Any control-flow, algorithmic, data-processing, error-handling, concurrency, or runtime-semantic change.
 
-Default: forbidden for RepoMeld.
+Outside RepoMeld.
 
 ## L5 — Contract/security/system-semantic changes
 
 API, schema, dependency, permission, security policy, persistent configuration semantics, migration semantics.
 
-Default: forbidden for RepoMeld.
+Outside RepoMeld.
 
 ## Uncertainty rule
 
@@ -44,4 +44,4 @@ If risk classification is uncertain, choose the higher risk level.
 
 ## Incomplete tasks
 
-Resolving an incomplete task — deleting it, marking it complete, rewriting it away, or removing the sole carrier of its context — without the user's explicit authorization is treated like an L3 change: escalate, never auto-apply. With authorization recorded as the run's `incomplete_task_policy`, processing follows the normal risk levels above (see `references/task-completion-policy.md`).
+Resolving an incomplete task — deleting it, marking it complete, rewriting it away, or removing the sole carrier of its context — without the user's explicit authorization is treated like an L3 change: escalate, never auto-apply. With authorization recorded as the run's `incomplete_task_disposition`, processing follows the normal risk levels above (see `references/task-completion-policy.md`).

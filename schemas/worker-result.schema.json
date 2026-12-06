@@ -3,19 +3,180 @@
   "$id": "https://repomeld.dev/schemas/worker-result.schema.json",
   "title": "RepoMeld Worker Result",
   "type": "object",
-  "required": ["worker_role", "mode", "scope", "status", "findings", "changed_paths", "risks", "validation"],
+  "required": [
+    "worker_role",
+    "mode",
+    "scope",
+    "status",
+    "findings",
+    "changed_paths",
+    "risks",
+    "validation"
+  ],
   "properties": {
-    "worker_role": {"type": "string"},
-    "mode": {"type": "string", "enum": ["AUDIT", "APPLY"]},
-    "scope": {"type": "string"},
-    "status": {"type": "string", "enum": ["complete", "partial", "failed"]},
-    "findings": {"type": "array", "items": {"$ref": "finding.schema.json"}},
-    "changed_paths": {"type": "array", "items": {"type": "string"}},
-    "risks": {"type": "array", "items": {"type": "string"}},
-    "validation": {"type": "array", "items": {"type": "object", "required": ["command", "status"], "properties": {"command": {"type": "string"}, "status": {"type": "string"}, "notes": {"type": "string"}}, "additionalProperties": true}},
-    "coverage": {"type": "object", "description": "File-level audit coverage for the assigned scope. Required for AUDIT results whose scope contains source files.", "required": ["files_in_scope", "files_audited"], "properties": {"files_in_scope": {"type": "integer", "minimum": 0, "description": "Non-vendor, non-generated source files inside the audit scope."}, "files_audited": {"type": "integer", "minimum": 0}, "skipped": {"type": "array", "items": {"type": "object", "required": ["path", "reason"], "properties": {"path": {"type": "string"}, "reason": {"type": "string"}}, "additionalProperties": true}}}},
-    "task_summary": {"type": "object", "description": "Task-like findings in this shard by completion status. Required for AUDIT results whose scope contains task-like findings.", "required": ["total", "complete", "incomplete", "unknown"], "properties": {"total": {"type": "integer", "minimum": 0}, "complete": {"type": "integer", "minimum": 0}, "incomplete": {"type": "integer", "minimum": 0}, "unknown": {"type": "integer", "minimum": 0}}},
-    "notes": {"type": "array", "items": {"type": "string"}}
+    "worker_role": {
+      "type": "string"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "AUDIT",
+        "APPLY"
+      ]
+    },
+    "scope": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "complete",
+        "partial",
+        "failed"
+      ]
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "finding.schema.json"
+      }
+    },
+    "changed_paths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "risks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "validation": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "command",
+          "status"
+        ],
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "description": "File-level audit coverage for the assigned scope. Required for AUDIT results whose scope contains source files.",
+      "required": [
+        "files_in_scope",
+        "files_audited",
+        "audited_paths",
+        "skipped"
+      ],
+      "properties": {
+        "files_in_scope": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Non-vendor, non-generated source files inside the audit scope."
+        },
+        "files_audited": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "reason"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "audited_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "task_summary": {
+      "type": "object",
+      "description": "Task-like findings in this shard by completion status. Required for AUDIT results whose scope contains task-like findings.",
+      "required": [
+        "total",
+        "complete",
+        "incomplete",
+        "unknown"
+      ],
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "complete": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "incomplete": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknown": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
   },
-  "additionalProperties": true
+  "additionalProperties": true,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "AUDIT"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "coverage"
+        ],
+        "properties": {
+          "changed_paths": {
+            "maxItems": 0
+          }
+        }
+      }
+    }
+  ]
 }

@@ -104,7 +104,7 @@ var ⟨sb⟩;
 ## 行内注释范本
 
 - `// ⟨sentence⟩`：`//` 后一个空格（ESLint spaced-comment）；优先大写开头完整句（capitalized-comments）。
-- why/约束/workaround 通用型同 `python.md` P7/P8，注释符换 `//`；workaround 必须带 issue/ticket 链接。
+- why/约束/workaround 通用型同 `python.md` P7/P8，注释符换 `//`；workaround 写出经核实的限制，有证据时附 issue 或 ticket 链接。
 
 ## 任务标记
 

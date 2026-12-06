@@ -1,20 +1,6 @@
 interface:
   display_name: repomeld
-  short_description: Self-orchestrating repository hygiene for software projects developed
-    with SDD, coding agents, or vibe coding. Audit and consolidate AI-development
-    traces such as S1/S2/M1/M2 stage markers, verbose process comments, temporary
-    plans/reports/scratch files, stale TODOs, duplicated rationale, and abandoned
-    agent artifacts; normalize comments against per-language template exemplars loaded
-    selectively by scan results; and, inside a user-chosen scope, add missing necessary
-    comments (public API documentation, non-obvious constraints, workarounds, suppression
-    reasons, deprecation markers) from the same templates. Preserve durable engineering
-    knowledge and observable behavior. Incomplete tasks are retained unfinished with
-    their context preserved and reported as unprocessed by default; verifying or processing
-    them requires an explicit user request. Use when the user asks to clean, consolidate,
-    normalize, organize, enhance, or remove AI/SDD development traces or messy comments
-    from a repository, or to complete, enhance, or add necessary code comments. Do
-    not use as a justification for unrelated refactoring, feature work, API changes,
-    schema changes, dependency upgrades, or behavior changes.
+  short_description: "Audit repository residue and improve source comments"
   icon_small: assets/icon.svg
   icon_large: assets/icon.svg
 policy:

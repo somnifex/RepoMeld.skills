@@ -21,7 +21,7 @@
 ### R1 里程碑标签 + 理由混合
 ```
 Before: // M2: We changed this to sequential calls after parallel calls broke the vendor API.
-After:  // Keep vendor writes sequential; the upstream API does not support concurrent mutations.
+After:  // Keep vendor writes sequential. Parallel calls previously failed.
 ```
 整块重写：去掉 `M2:` 与叙事语气（"We changed"），保留顺序约束与上游理由。
 
@@ -47,7 +47,7 @@ Before: // Modified by John 2023-05-01 to fix bug
 → 整块删除（git history 承载）。若 bug 编号是关键上下文 → 并入文档注释的 References/See 类槽位，不单独留日志注释。
 
 ### R6 陈旧/失控 TODO
-先按 `references/task-completion-policy.md` 判定完成情况：未完成/无法判定的任务默认 `retain`——原样冻结、记入 `deferred_tasks`，不进入本配方；仅当运行的 `incomplete_task_policy` 授权处理时才规范化。已完成且代码证实 → 删除；属于历史理由 → 转成耐久注释；存疑 → escalate。规范化是整块操作：同一个 TODO 主题的多行注释一次改完。上下文按**对应语言范本的优先级**选择，不用全局规则：可追踪的 ticket/bug 链接优先（Java 官方强制 bug/issue 链接并明确反例 `@yourusername`；C++ 官方四档优先级把人名列末位）；owner 人名仅用于该语言范本明示可用的形式（如 Go stdlib 的 `TODO(uid)` 惯例），且仅在无追踪号可挂时。
+先按 `references/task-completion-policy.md` 判定完成情况：未完成/无法判定的任务默认 `retain`——原样冻结、记入 `deferred_tasks`，不进入本配方；仅当运行的 `incomplete_task_disposition` 授权处理时才规范化。有充分证据证明已完成，且通过删除检查 → 删除；属于历史理由 → 转成耐久注释；存疑 → escalate。规范化是整块操作：同一个 TODO 主题的多行注释一次改完。上下文按**对应语言范本的优先级**选择，不用全局规则：可追踪的 ticket/bug 链接优先（Java 官方强制 bug/issue 链接并明确反例 `@yourusername`；C++ 官方四档优先级把人名列末位）；owner 人名仅用于该语言范本明示可用的形式（如 Go stdlib 的 `TODO(uid)` 惯例），且仅在无追踪号可挂时。
 
 ### R7 中英混杂/多语言碎片描述同一件事
 → 选定一种语言（仓库惯例优先），把多个碎片**合并成一个**规范注释块，删除其余碎片。不允许留下翻译腔的混合块。
@@ -55,9 +55,10 @@ Before: // Modified by John 2023-05-01 to fix bug
 ### R8 抑制指令缺 reason
 ```
 Before: // eslint-disable-next-line no-console
-After:  // eslint-disable-next-line no-console -- ⟨reason from context⟩
+After:  // ⟨Explain why this output is intentional.⟩
+        // eslint-disable-next-line no-console
 ```
-ESLint 支持 `--` 后接描述；ShellCheck 用上一行注释或行尾 `# this is intentional`；Python/Go 等用上一行 `# ⟨reason⟩`。**仅当能从上下文可靠推断理由时补写**，否则 escalate，不编造理由。
+保留指令原文。仅在工具仍把指令绑定到原目标、且有可靠证据支持理由时，补一条相邻普通注释。用项目的 lint 或类型检查验证作用范围。
 
 ### R9 空洞文档注释
 ```
@@ -73,14 +74,14 @@ Before: // Retry up to 3 times before giving up.
         // Retries are disabled for batch jobs; failures propagate to the caller.
 ```
 
-→ 以代码实际行为为准：保留与代码一致的一句，把仍然成立的信息合并为一个规范块，删除矛盾方。矛盾通常来自新旧迭代残留（旧规则没删干净）——合并时以代码为准，不保留"历史沿革"叙事。两句都无法从代码证实哪句正确 → escalate，不猜测。
+→ 当实现与设计约束一致时，合并仍然成立的信息。若代码与测试、公开契约或设计记录矛盾，记录冲突并升级处理。
 
 ## 新增（add）配方
 
 补写不是改写，但同样整块产出。按 `selection-guide.md` 决策树 B 确认"必要"后：
 
 - 从语言范本选定模板并注明模板编号（finding 与 plan 均须 cite）；
-- slot 只填从代码观察到的事实：参数/返回值照抄签名，约束/理由取自代码行为或上下文证据，workaround 必须带链接与解除条件；
+- slot 只填从代码观察到的事实：参数/返回值照抄签名，约束/理由取自代码行为或上下文证据，workaround 可保留经过验证的链接与解除条件；
 - 模板槽位填不满时 escalate，不用套话填充（"TODO"、"待补充"类占位文本属于新的过程元数据，禁止引入）；
 - 写入位置遵循语言惯例（声明上方、docstring 位置、行尾约束注释），并沿用该文件既有风格。
 
